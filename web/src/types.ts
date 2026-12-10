@@ -41,9 +41,22 @@ export interface Zone {
   account: { id: string; name: string }
 }
 
+export interface TunnelRoute {
+  hostname?: string
+  path?: string
+  service: string
+  originRequest?: Record<string, unknown>
+  [key: string]: unknown
+}
+
+export interface TunnelConfig {
+  ingress: TunnelRoute[]
+  [key: string]: unknown
+}
+
 export interface Service {
   tunnelId?: string
-  tunnelConfig?: { ingress: { hostname?: string; path?: string; service: string }[]; [key: string]: unknown }
+  tunnelConfig?: TunnelConfig
   tunnelConfigVersion?: number
   tunnelTransport?: string
 	privateNetwork?: string

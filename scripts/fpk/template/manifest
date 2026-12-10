@@ -13,4 +13,4 @@ desktop_applaunchname = stundeck-fpk.Application
 ctl_stop              = true
 checkport              = false
 disable_authorization_path = true
-changelog             = 支持一个 Cloudflare 连接复用多个主域名及子域名；接管现有 Tunnel，保留多条路由和回源设置，在应用内管理连接与路由。
+changelog             = 映射服务直接展示 Tunnel 的每条域名、路径、回源 IP / 主机名和端口；支持逐条编辑，保留其他路由及回源配置，并优化手机和平板查看。
