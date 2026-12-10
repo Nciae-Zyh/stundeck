@@ -113,7 +113,11 @@ printf '[fpk] fnpack：%s\n' "$fnpack_bin"
 
 (
     cd "$work_dir"
-    "$fnpack_bin" build "${sign_args[@]}"
+    if [ -n "${FPK_SIGNING_KEY:-}" ]; then
+        "$fnpack_bin" build "${sign_args[@]}"
+    else
+        "$fnpack_bin" build
+    fi
 )
 
 source_fpk="$work_dir/stundeck-fpk.fpk"
