@@ -51,17 +51,28 @@ jobs:
       - name: Download verified fnpack
         run: |
           curl -fsSL --retry 3 \
-            https://static2.fnnas.com/fnpack/fnpack-1.2.3-linux-amd64 \
+            https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64 \
             -o "$RUNNER_TEMP/fnpack"
-          echo "54b97fa7b70968c4d05c79840f5daeff508957d0bb2062fdb0376d00d9615c93  $RUNNER_TEMP/fnpack" \
+          echo "f1c8579c161b4dea79cbe193343a32a52b238a77312c73ade7672880408a0269  $RUNNER_TEMP/fnpack" \
             | sha256sum -c -
           chmod 0755 "$RUNNER_TEMP/fnpack"
       - name: Build fnOS FPK
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           FNPACK_BIN: ${{ runner.temp }}/fnpack
+          FNOS_SIGNING_KEY: ${{ secrets.FNOS_SIGNING_KEY }}
+          FNOS_SIGNING_CERT: ${{ secrets.FNOS_SIGNING_CERT }}
         run: |
+          umask 077
+          test -n "$FNOS_SIGNING_KEY" && test -n "$FNOS_SIGNING_CERT"
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/stundeck-signing.XXXXXX")
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          printf '%s\n' "$FNOS_SIGNING_KEY" > "$signing_dir/developer.key"
+          printf '%s\n' "$FNOS_SIGNING_CERT" > "$signing_dir/developer.crt"
+          unset FNOS_SIGNING_KEY FNOS_SIGNING_CERT
           release_version="${RELEASE_TAG#v}"
+          FPK_SIGNING_KEY="$signing_dir/developer.key" \
+          FPK_SIGNING_CERT="$signing_dir/developer.crt" \
           FPK_VERSION="$release_version" \
           FPK_IMAGE_TAG="$RELEASE_TAG" \
           FPK_SKIP_IMAGE_CHECK=1 \

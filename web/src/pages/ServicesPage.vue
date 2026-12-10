@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { api } from '../api'
 import ServiceForm from '../components/ServiceForm.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import MappingAPIPanel from '../components/MappingAPIPanel.vue'
 import { useDashboardContext } from '../dashboardContext'
 import type { DiagnosticReport, Service } from '../types'
 import { formatEndpoint } from '../utils'
@@ -14,6 +15,7 @@ const busyService = ref('')
 const editingServiceId = ref('')
 const restartAfterEdit = ref(false)
 const error = ref('')
+const mappingAPIService = ref('')
 const diagnosingService = ref('')
 const diagnostics = ref<Record<string, DiagnosticReport>>({})
 const editingService = computed(() => services.value.find((service) => service.id === editingServiceId.value))
@@ -133,12 +135,14 @@ function gatewayModeLabel(mode: Service['gatewayMode']) {
               <button v-if="!service.enabled" class="button small primary" type="button" :disabled="busyService === service.id" @click="serviceAction(service, 'start')">启动</button>
               <button v-else class="button small secondary" type="button" :disabled="busyService === service.id" @click="serviceAction(service, 'stop')">停止</button>
               <button class="text-button" type="button" :disabled="busyService === service.id" @click="beginEdit(service)">编辑</button>
+              <button v-if="['dns', 'redirect', 'proxy', 'workers', 'spectrum'].includes(service.publishMode) && service.cloudflareConnectionId && service.entryHostname" class="text-button" type="button" :aria-expanded="mappingAPIService === service.id" @click="mappingAPIService = mappingAPIService === service.id ? '' : service.id">映射 API</button>
               <button v-if="!usesConnector(service.publishMode)" class="text-button" type="button" :disabled="diagnosingService === service.id" @click="diagnose(service)">{{ diagnosingService === service.id ? '检测中…' : 'STUN 检测' }}</button>
               <button v-if="usesCloudflareAccount(service.publishMode) && (usesConnector(service.publishMode) || (service.enabled && service.publicIp))" class="text-button" type="button" :disabled="busyService === service.id" @click="serviceAction(service, 'sync')">同步 CF</button>
               <button v-if="usesCloudflareAccount(service.publishMode) && !service.enabled" class="text-button" type="button" :disabled="busyService === service.id" @click="serviceAction(service, 'cleanup')">清理云端发布</button>
               <button class="text-button danger" type="button" :disabled="service.enabled || busyService === service.id" @click="serviceAction(service, 'delete')">删除</button>
             </div>
           </article>
+          <MappingAPIPanel v-if="mappingAPIService === service.id" :key="`${service.id}:${service.targetHost}:${service.targetPort}:${service.publishMode}:${service.entryHostname}`" :service="service" @close="mappingAPIService = ''" />
           <section v-if="diagnostics[service.id]" class="diagnostic-card" :data-outcome="diagnostics[service.id].outcome">
             <header>
               <div><p class="eyebrow">STUN DIAGNOSTIC</p><h3>{{ diagnosticTitle(diagnostics[service.id]) }}</h3></div>

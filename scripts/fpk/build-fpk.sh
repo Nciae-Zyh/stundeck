@@ -61,6 +61,17 @@ find_fnpack() {
 }
 
 fnpack_bin=$(find_fnpack)
+# Older fnpack versions silently produce unsigned packages. Require the signing CLI.
+"$fnpack_bin" build --help | grep -q -- '--cert' \
+    || fail "需要支持证书签名的官方 fnpack 1.3.4 或更新版本"
+sign_args=()
+if [ -n "${FPK_SIGNING_KEY:-}" ] || [ -n "${FPK_SIGNING_CERT:-}" ]; then
+    [ -f "${FPK_SIGNING_KEY:-}" ] && [ -f "${FPK_SIGNING_CERT:-}" ] \
+        || fail "FPK_SIGNING_KEY 和 FPK_SIGNING_CERT 必须同时指向有效文件"
+    signing_key=$(CDPATH='' cd -- "$(dirname -- "$FPK_SIGNING_KEY")" && pwd)/$(basename -- "$FPK_SIGNING_KEY")
+    signing_cert=$(CDPATH='' cd -- "$(dirname -- "$FPK_SIGNING_CERT")" && pwd)/$(basename -- "$FPK_SIGNING_CERT")
+    sign_args=(--key "$signing_key" --cert "$signing_cert")
+fi
 
 if [ "${FPK_SKIP_IMAGE_CHECK:-0}" != "1" ]; then
     if command -v docker >/dev/null 2>&1 && docker buildx version >/dev/null 2>&1; then
@@ -102,11 +113,13 @@ printf '[fpk] fnpack：%s\n' "$fnpack_bin"
 
 (
     cd "$work_dir"
-    "$fnpack_bin" build
+    "$fnpack_bin" build "${sign_args[@]}"
 )
 
 source_fpk="$work_dir/stundeck-fpk.fpk"
 [ -f "$source_fpk" ] || fail "fnpack 完成后未找到 stundeck-fpk.fpk"
+tar -tzf "$source_fpk" | grep -qE '^\.?/?META-INF/signature.json$' \
+    || fail "FPK 缺少签名；禁止发布未签名安装包"
 output_fpk="$out_dir/stundeck-fpk-$version.fpk"
 cp "$source_fpk" "$output_fpk"
 
