@@ -13,7 +13,7 @@ import (
 func (s *Server) inspectCloudflareConnection(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
-	report, err := s.publisher.Inspect(ctx, r.PathValue("id"))
+	report, err := s.publisher.Inspect(ctx, r.PathValue("id"), r.URL.Query().Get("hostname"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "cloudflare_inspection_failed", err.Error())
 		return

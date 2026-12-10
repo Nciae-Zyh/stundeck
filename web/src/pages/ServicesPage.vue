@@ -5,6 +5,7 @@ import { api } from '../api'
 import ServiceForm from '../components/ServiceForm.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import MappingAPIPanel from '../components/MappingAPIPanel.vue'
+import TunnelConfigPanel from '../components/TunnelConfigPanel.vue'
 import { useDashboardContext } from '../dashboardContext'
 import type { DiagnosticReport, Service } from '../types'
 import { formatEndpoint } from '../utils'
@@ -16,12 +17,13 @@ const editingServiceId = ref('')
 const restartAfterEdit = ref(false)
 const error = ref('')
 const mappingAPIService = ref('')
+const tunnelConfigService = ref('')
 const diagnosingService = ref('')
 const diagnostics = ref<Record<string, DiagnosticReport>>({})
 const editingService = computed(() => services.value.find((service) => service.id === editingServiceId.value))
 
 async function serviceAction(service: Service, action: 'start' | 'stop' | 'sync' | 'delete' | 'cleanup') {
-  if (action === 'cleanup' && !window.confirm(`清理“${service.name}”的云端发布？将移除此服务拥有的 DNS、Tunnel、私网路由、Workers、Redirect 或 Spectrum，Access 策略保留。`)) return
+  if (action === 'cleanup' && !window.confirm(service.tunnelId ? `解除“${service.name}”的本地接管记录？云端 Tunnel、DNS 和路由保留。` : `清理“${service.name}”的云端发布？将移除此服务拥有的 DNS、Tunnel、私网路由、Workers、Redirect 或 Spectrum，Access 策略保留。`)) return
   if (action === 'delete' && !window.confirm(`删除服务“${service.name}”？`)) return
   busyService.value = service.id
   error.value = ''
@@ -119,7 +121,8 @@ function gatewayModeLabel(mode: Service['gatewayMode']) {
             <div class="service-signal"><i :data-active="['healthy', 'mapped', 'gateway_mapped', 'discovering', 'tunnel_running', 'tunnel_starting', 'tunnel_retrying'].includes(service.status)" /></div>
             <div class="service-main">
               <div class="service-title"><strong>{{ service.name }}</strong><StatusBadge :status="service.status" /></div>
-              <p>{{ service.protocol.toUpperCase() }} · {{ service.targetHost }}:{{ service.targetPort }} → {{ usesConnector(service.publishMode) ? modeLabels[service.publishMode] : formatEndpoint(service.publicIp, service.publicPort) }}</p>
+              <p v-if="service.tunnelId">已接管 Tunnel · {{ service.tunnelConfig?.ingress.length ?? 0 }} 条路由 · {{ service.tunnelId }}</p>
+              <p v-else>{{ service.protocol.toUpperCase() }} · {{ service.targetHost }}:{{ service.targetPort }} → {{ usesConnector(service.publishMode) ? modeLabels[service.publishMode] : formatEndpoint(service.publicIp, service.publicPort) }}</p>
               <small v-if="!usesConnector(service.publishMode)">路由器放行：{{ gatewayModeLabel(service.gatewayMode) }}<template v-if="service.gatewayAddress"> · {{ service.gatewayAddress }}</template></small>
               <small>{{ modeLabels[service.publishMode] }}<template v-if="service.publishMode === 'redirect'"> · {{ service.redirectStatus }}</template></small>
               <small v-if="serviceURL(service)"><a :href="serviceURL(service)" target="_blank" rel="noreferrer">{{ serviceURL(service) }}</a></small>
@@ -134,15 +137,17 @@ function gatewayModeLabel(mode: Service['gatewayMode']) {
             <div class="service-actions">
               <button v-if="!service.enabled" class="button small primary" type="button" :disabled="busyService === service.id" @click="serviceAction(service, 'start')">启动</button>
               <button v-else class="button small secondary" type="button" :disabled="busyService === service.id" @click="serviceAction(service, 'stop')">停止</button>
-              <button class="text-button" type="button" :disabled="busyService === service.id" @click="beginEdit(service)">编辑</button>
+              <button v-if="service.tunnelId" class="text-button" type="button" @click="tunnelConfigService = tunnelConfigService === service.id ? '' : service.id">管理隧道路由</button>
+              <button v-else class="text-button" type="button" :disabled="busyService === service.id" @click="beginEdit(service)">编辑</button>
               <button v-if="['dns', 'redirect', 'proxy', 'workers', 'spectrum'].includes(service.publishMode) && service.cloudflareConnectionId && service.entryHostname" class="text-button" type="button" :aria-expanded="mappingAPIService === service.id" @click="mappingAPIService = mappingAPIService === service.id ? '' : service.id">映射 API</button>
               <button v-if="!usesConnector(service.publishMode)" class="text-button" type="button" :disabled="diagnosingService === service.id" @click="diagnose(service)">{{ diagnosingService === service.id ? '检测中…' : 'STUN 检测' }}</button>
               <button v-if="usesCloudflareAccount(service.publishMode) && (usesConnector(service.publishMode) || (service.enabled && service.publicIp))" class="text-button" type="button" :disabled="busyService === service.id" @click="serviceAction(service, 'sync')">同步 CF</button>
-              <button v-if="usesCloudflareAccount(service.publishMode) && !service.enabled" class="text-button" type="button" :disabled="busyService === service.id" @click="serviceAction(service, 'cleanup')">清理云端发布</button>
+              <button v-if="usesCloudflareAccount(service.publishMode) && !service.enabled" class="text-button" type="button" :disabled="busyService === service.id" @click="serviceAction(service, 'cleanup')">{{ service.tunnelId ? '解除接管记录' : '清理云端发布' }}</button>
               <button class="text-button danger" type="button" :disabled="service.enabled || busyService === service.id" @click="serviceAction(service, 'delete')">删除</button>
             </div>
           </article>
           <MappingAPIPanel v-if="mappingAPIService === service.id" :key="`${service.id}:${service.targetHost}:${service.targetPort}:${service.publishMode}:${service.entryHostname}`" :service="service" @close="mappingAPIService = ''" />
+          <TunnelConfigPanel v-if="tunnelConfigService === service.id" :key="service.id" :service="service" @changed="reload" @close="tunnelConfigService = ''" />
           <section v-if="diagnostics[service.id]" class="diagnostic-card" :data-outcome="diagnostics[service.id].outcome">
             <header>
               <div><p class="eyebrow">STUN DIAGNOSTIC</p><h3>{{ diagnosticTitle(diagnostics[service.id]) }}</h3></div>

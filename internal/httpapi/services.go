@@ -93,6 +93,10 @@ func (s *Server) updateService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "service_running", "Stop the service before changing its configuration")
 		return
 	}
+	if existing.TunnelID != "" {
+		writeError(w, http.StatusBadRequest, "imported_tunnel", "请使用隧道路由配置编辑已接管的 Tunnel")
+		return
+	}
 	var input serviceRequest
 	if !decodeJSON(w, r, &input) {
 		return
@@ -445,10 +449,15 @@ func (s *Server) serviceFromRequest(ctx context.Context, input serviceRequest) (
 		if err != nil {
 			return store.Service{}, errors.New("Cloudflare connection does not exist")
 		}
-		if service.PublishMode != "warp" && !cf.HostInZone(service.EntryHostname, connection.ZoneName) {
-			return store.Service{}, errors.New("entry hostname must belong to the selected Cloudflare zone")
+		zoneName := connection.ZoneName
+		if service.PublishMode != "warp" && !cf.HostInZone(service.EntryHostname, zoneName) {
+			_, _, zone, err := s.publisher.ClientFor(ctx, connection.ID, service.EntryHostname)
+			if err != nil {
+				return store.Service{}, err
+			}
+			zoneName = zone.Name
 		}
-		if service.OriginHostname != "" && service.ManageDNS && !cf.HostInZone(service.OriginHostname, connection.ZoneName) {
+		if service.OriginHostname != "" && service.ManageDNS && !cf.HostInZone(service.OriginHostname, zoneName) {
 			return store.Service{}, errors.New("managed origin hostname must belong to the selected Cloudflare zone")
 		}
 		if service.EntryHostname != "" && service.EntryHostname == service.OriginHostname {

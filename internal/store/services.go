@@ -12,12 +12,13 @@ const serviceColumns = `
 id, name, target_host, target_port, protocol, bind_port, gateway_mode, gateway_address, scheme, publish_mode,
 cloudflare_connection_id, entry_hostname, origin_hostname, redirect_status,
 preserve_path, preserve_query, manage_dns, enabled, status, last_error,
-public_ip, public_port, mapping_changed_at, created_at, updated_at, tunnel_protocol, edge_port, private_network, runtime_url`
+public_ip, public_port, mapping_changed_at, created_at, updated_at, tunnel_protocol, edge_port, private_network, runtime_url,
+tunnel_id, tunnel_config, tunnel_config_version, tunnel_transport`
 
 func (s *Store) CreateService(ctx context.Context, service Service) error {
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO services (`+serviceColumns+`)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		serviceValues(service)...,
 	)
 	if err != nil {
@@ -34,7 +35,8 @@ UPDATE services SET
   gateway_mode = ?, gateway_address = ?,
   scheme = ?, publish_mode = ?, cloudflare_connection_id = ?, entry_hostname = ?,
   origin_hostname = ?, redirect_status = ?, preserve_path = ?, preserve_query = ?,
-  manage_dns = ?, enabled = ?, updated_at = ?, tunnel_protocol = ?, edge_port = ?, private_network = ?
+  manage_dns = ?, enabled = ?, updated_at = ?, tunnel_protocol = ?, edge_port = ?, private_network = ?,
+  tunnel_id = ?, tunnel_config = ?, tunnel_config_version = ?, tunnel_transport = ?
 WHERE id = ?`,
 		service.Name,
 		service.TargetHost,
@@ -57,6 +59,10 @@ WHERE id = ?`,
 		service.TunnelProtocol,
 		service.EdgePort,
 		service.PrivateNetwork,
+		service.TunnelID,
+		string(service.TunnelConfig),
+		service.TunnelConfigVersion,
+		service.TunnelTransport,
 		service.ID,
 	)
 	if err != nil {
@@ -194,6 +200,10 @@ func serviceValues(service Service) []any {
 		service.EdgePort,
 		service.PrivateNetwork,
 		service.RuntimeURL,
+		service.TunnelID,
+		string(service.TunnelConfig),
+		service.TunnelConfigVersion,
+		service.TunnelTransport,
 	}
 }
 
@@ -206,6 +216,7 @@ func scanService(scanner rowScanner) (Service, error) {
 	var mappingChangedAt sql.NullString
 	var createdAt string
 	var updatedAt string
+	var tunnelConfig string
 	err := scanner.Scan(
 		&service.ID,
 		&service.Name,
@@ -236,10 +247,15 @@ func scanService(scanner rowScanner) (Service, error) {
 		&service.EdgePort,
 		&service.PrivateNetwork,
 		&service.RuntimeURL,
+		&service.TunnelID,
+		&tunnelConfig,
+		&service.TunnelConfigVersion,
+		&service.TunnelTransport,
 	)
 	if err != nil {
 		return Service{}, err
 	}
+	service.TunnelConfig = []byte(tunnelConfig)
 	service.PreservePath = preservePath != 0
 	service.PreserveQuery = preserveQuery != 0
 	service.ManageDNS = manageDNS != 0

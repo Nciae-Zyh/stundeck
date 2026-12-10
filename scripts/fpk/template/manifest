@@ -1,7 +1,7 @@
 appname               = stundeck-fpk
 version               = {{VERSION}}
 display_name          = StunDeck
-desc                  = 本地优先的 STUN 映射控制面板，管理 NATMap、Cloudflare 域名发布、授权映射查询和签名 Webhook。
+desc                  = 本地优先的 STUN 映射控制面板，管理 NATMap、Cloudflare 多域名发布与 Tunnel、授权映射查询和签名 Webhook。
 source                = thirdparty
 platform              = all
 maintainer            = Nciae-Zyh
@@ -13,4 +13,4 @@ desktop_applaunchname = stundeck-fpk.Application
 ctl_stop              = true
 checkport              = false
 disable_authorization_path = true
-changelog             = 新增按服务授权的映射查询 API，支持有效期、Key 轮换与撤销；使用飞牛开发者证书签名安装包。
+changelog             = 支持一个 Cloudflare 连接复用多个主域名及子域名；接管现有 Tunnel，保留多条路由和回源设置，在应用内管理连接与路由。

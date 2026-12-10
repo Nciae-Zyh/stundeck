@@ -104,6 +104,9 @@ func (m *Manager) launchConnector(runContext context.Context, service store.Serv
 	}
 	processContext, cancel := context.WithCancel(runContext)
 	args := []string{"--no-autoupdate", "tunnel", "--config", os.DevNull}
+	if service.TunnelTransport == "http2" || service.TunnelTransport == "quic" {
+		args = append(args, "--protocol", service.TunnelTransport)
+	}
 	if quick {
 		target := service.TunnelProtocol + "://" + net.JoinHostPort(service.TargetHost, strconv.Itoa(service.TargetPort))
 		args = append(args, "--url", target)

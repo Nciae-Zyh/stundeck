@@ -92,6 +92,21 @@ func TestQuickAndWARPDoNotRequirePublicDomains(t *testing.T) {
 }
 func TestCloudflareFeatureEndpointsRequireAuthentication(t *testing.T) {
 	s := featureServer(t)
+	for _, tc := range []struct{ method, path string }{
+		{"GET", "/api/v1/cloudflare/connections/conn/zones"},
+		{"GET", "/api/v1/cloudflare/connections/conn/tunnels"},
+		{"POST", "/api/v1/cloudflare/connections/conn/tunnels/existing/import"},
+		{"GET", "/api/v1/services/svc/tunnel-config"},
+		{"PUT", "/api/v1/services/svc/tunnel-config"},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{}`))
+		req.RemoteAddr = "127.0.0.1:1234"
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("unauthenticated %s: %d", tc.path, w.Code)
+		}
+	}
 	for _, tc := range []struct{ method, path string }{{"POST", "/api/v1/cloudflare/inspect"}, {"GET", "/api/v1/cloudflare/connections/conn/inspect"}, {"PUT", "/api/v1/cloudflare/connections/conn/access"}, {"DELETE", "/api/v1/cloudflare/connections/conn/access"}, {"POST", "/api/v1/services/svc/cleanup"}} {
 		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{}`))
 		req.RemoteAddr = "127.0.0.1:1234"

@@ -1,6 +1,9 @@
 package store
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type User struct {
 	ID                   string    `json:"id"`
@@ -34,35 +37,39 @@ type CloudflareConnection struct {
 }
 
 type Service struct {
-	PrivateNetwork         string    `json:"privateNetwork,omitempty"`
-	RuntimeURL             string    `json:"runtimeUrl,omitempty"`
-	TunnelProtocol         string    `json:"tunnelProtocol"`
-	EdgePort               int       `json:"edgePort"`
-	ID                     string    `json:"id"`
-	Name                   string    `json:"name"`
-	TargetHost             string    `json:"targetHost"`
-	TargetPort             int       `json:"targetPort"`
-	Protocol               string    `json:"protocol"`
-	BindPort               int       `json:"bindPort"`
-	GatewayMode            string    `json:"gatewayMode"`
-	GatewayAddress         string    `json:"gatewayAddress"`
-	Scheme                 string    `json:"scheme"`
-	PublishMode            string    `json:"publishMode"`
-	CloudflareConnectionID string    `json:"cloudflareConnectionId"`
-	EntryHostname          string    `json:"entryHostname"`
-	OriginHostname         string    `json:"originHostname"`
-	RedirectStatus         int       `json:"redirectStatus"`
-	PreservePath           bool      `json:"preservePath"`
-	PreserveQuery          bool      `json:"preserveQuery"`
-	ManageDNS              bool      `json:"manageDns"`
-	Enabled                bool      `json:"enabled"`
-	Status                 string    `json:"status"`
-	LastError              string    `json:"lastError,omitempty"`
-	PublicIP               string    `json:"publicIp,omitempty"`
-	PublicPort             int       `json:"publicPort,omitempty"`
-	MappingChangedAt       time.Time `json:"mappingChangedAt,omitempty"`
-	CreatedAt              time.Time `json:"createdAt"`
-	UpdatedAt              time.Time `json:"updatedAt"`
+	TunnelID               string          `json:"tunnelId,omitempty"`
+	TunnelConfig           json.RawMessage `json:"tunnelConfig,omitempty"`
+	TunnelConfigVersion    int64           `json:"tunnelConfigVersion,omitempty"`
+	TunnelTransport        string          `json:"tunnelTransport,omitempty"`
+	PrivateNetwork         string          `json:"privateNetwork,omitempty"`
+	RuntimeURL             string          `json:"runtimeUrl,omitempty"`
+	TunnelProtocol         string          `json:"tunnelProtocol"`
+	EdgePort               int             `json:"edgePort"`
+	ID                     string          `json:"id"`
+	Name                   string          `json:"name"`
+	TargetHost             string          `json:"targetHost"`
+	TargetPort             int             `json:"targetPort"`
+	Protocol               string          `json:"protocol"`
+	BindPort               int             `json:"bindPort"`
+	GatewayMode            string          `json:"gatewayMode"`
+	GatewayAddress         string          `json:"gatewayAddress"`
+	Scheme                 string          `json:"scheme"`
+	PublishMode            string          `json:"publishMode"`
+	CloudflareConnectionID string          `json:"cloudflareConnectionId"`
+	EntryHostname          string          `json:"entryHostname"`
+	OriginHostname         string          `json:"originHostname"`
+	RedirectStatus         int             `json:"redirectStatus"`
+	PreservePath           bool            `json:"preservePath"`
+	PreserveQuery          bool            `json:"preserveQuery"`
+	ManageDNS              bool            `json:"manageDns"`
+	Enabled                bool            `json:"enabled"`
+	Status                 string          `json:"status"`
+	LastError              string          `json:"lastError,omitempty"`
+	PublicIP               string          `json:"publicIp,omitempty"`
+	PublicPort             int             `json:"publicPort,omitempty"`
+	MappingChangedAt       time.Time       `json:"mappingChangedAt,omitempty"`
+	CreatedAt              time.Time       `json:"createdAt"`
+	UpdatedAt              time.Time       `json:"updatedAt"`
 }
 
 func (s Service) UsesConnector() bool {

@@ -27,6 +27,8 @@ const filter = ref('')
 const tokenPreset = ref<TokenPreset>('redirect')
 const includeAccess = ref(false)
 const knownZones = ref<Record<string, Zone>>({})
+const connectionZones = ref<Zone[]>([])
+const inspectionHostname = ref('')
 let inspectionGeneration = 0
 const selectedZone = computed(() => zones.value.find(zone => zone.id === zoneId.value))
 const editingConnection = computed(() => props.connections.find(connection => connection.id === editingId.value))
@@ -55,7 +57,7 @@ async function copyPermissions() {
   try { await navigator.clipboard.writeText(permissionText); message.value = '按功能授权清单已复制。' }
   catch { error.value = '请按页面清单手动配置权限。' }
 }
-async function inspect(connectionId = '') {
+async function inspect(connectionId = '', selectedHostname = '') {
   const generation = ++inspectionGeneration
   inspecting.value = true
   activeConnection.value = connectionId
@@ -63,8 +65,14 @@ async function inspect(connectionId = '') {
   hostname.value = ''
   error.value = ''
   try {
+    if (connectionId) {
+      const result = await api<{ zones: Zone[] }>(`/api/v1/cloudflare/connections/${connectionId}/zones`)
+      if (generation !== inspectionGeneration) return
+      connectionZones.value = result.zones
+      inspectionHostname.value = selectedHostname || props.connections.find(c => c.id === connectionId)?.zoneName || ''
+    }
     const result = connectionId
-      ? await api<InspectionResponse>(`/api/v1/cloudflare/connections/${connectionId}/inspect`)
+      ? await api<InspectionResponse>(`/api/v1/cloudflare/connections/${connectionId}/inspect?hostname=${encodeURIComponent(inspectionHostname.value)}`)
       : await api<InspectionResponse>('/api/v1/cloudflare/inspect', { method: 'POST', body: JSON.stringify({ token: token.value, zoneId: zoneId.value }) })
     if (generation !== inspectionGeneration) return
     report.value = result.inspection
@@ -85,7 +93,7 @@ async function validate() {
     const existing = props.connections.find(c => c.id === editingId.value)
     zoneId.value = existing?.zoneId ?? result.zones[0]?.id ?? ''
     if (!selectedZone.value) { error.value = 'Token 有效，但无法读取所选 Zone。请检查 Zone Read 和资源范围。'; return }
-    message.value = `Token 有效，可见 ${result.zones.length} 个 Zone。选择 Zone 后可检测详细权限与域名。`
+    message.value = `Token 有效，可见 ${result.zones.length} 个主域名。保存一个连接即可复用这些主域名及其子域名；下方选择默认 Zone 用于账户功能与权限预览。`
   } catch (cause) { error.value = cause instanceof Error ? cause.message : 'Token 检测失败' }
   finally { busy.value = false }
 }
@@ -118,7 +126,7 @@ async function saveAccess() {
   try {
     await api(`/api/v1/cloudflare/connections/${connectionId}/access`, { method: 'PUT', body: JSON.stringify({ hostname: hostname.value, emails: emails.value.split(/[\s,;，；]+/).filter(Boolean), sessionDuration: duration.value }) })
     message.value = 'Access 应用与邮箱允许策略已保存，并已从 Cloudflare 回读确认。'
-    await inspect(connectionId)
+    await inspect(connectionId, inspectionHostname.value)
   } catch (cause) { error.value = cause instanceof Error ? cause.message : 'Access 配置失败' }
   finally { busy.value = false }
 }
@@ -128,7 +136,7 @@ async function removeAccess(domain: string) {
   const connectionId = activeConnection.value
   try {
     await api(`/api/v1/cloudflare/connections/${connectionId}/access`, { method: 'DELETE', body: JSON.stringify({ hostname: domain }) })
-    message.value = 'Access 应用已移除。'; await inspect(connectionId)
+    message.value = 'Access 应用已移除。'; await inspect(connectionId, inspectionHostname.value)
   } catch (cause) { error.value = cause instanceof Error ? cause.message : '移除失败' }
   finally { busy.value = false }
 }
@@ -145,7 +153,8 @@ async function removeAccess(domain: string) {
     </div>
     <p v-if="inspecting" role="status">正在读取权限、DNS 和 Access 应用…</p>
     <section v-if="report" class="cf-inspection">
-      <div class="panel-heading"><div><p class="eyebrow">CAPABILITIES</p><h3>{{ report.zone.name }} · {{ report.zone.status }}</h3><small>{{ report.zone.account?.name }} · 检测于 {{ new Date(report.checkedAt).toLocaleTimeString('zh-CN') }}</small></div><button class="text-button" :disabled="busy || inspecting" @click="inspect(activeConnection)">重新检测</button></div>
+      <label v-if="activeConnection && connectionZones.length > 1">查看已授权主域名<select v-model="inspectionHostname" :disabled="busy || inspecting" @change="inspect(activeConnection, inspectionHostname)"><option v-for="zone in connectionZones" :key="zone.id" :value="zone.name">{{ zone.name }}</option></select></label>
+      <div class="panel-heading"><div><p class="eyebrow">CAPABILITIES</p><h3>{{ report.zone.name }} · {{ report.zone.status }}</h3><small>{{ report.zone.account?.name }} · 检测于 {{ new Date(report.checkedAt).toLocaleTimeString('zh-CN') }}</small></div><button class="text-button" :disabled="busy || inspecting" @click="inspect(activeConnection, inspectionHostname)">重新检测</button></div>
       <p class="form-hint">这里只执行读取操作。写权限待确认时可以提交配置，最终由 Cloudflare 校验；检测失败不代表缺少权限。</p>
       <div class="cf-capabilities"><article v-for="(cap, key) in report.capabilities" :key="key" :data-state="cap.state"><div><strong>{{ capabilityLabels[key] }}</strong><span>{{ capabilityStates[cap.state] }}</span></div><p>{{ cap.message }}</p><small>{{ cap.permission }}</small></article></div>
       <p class="form-hint">Tunnel 运行环境：{{ tunnelAvailable ? '已找到 cloudflared' : '尚未找到 cloudflared；请安装或使用内置 connector 的 Docker / fnOS 镜像' }}。Spectrum 还需套餐授权；列举成功不代表所选协议已获授权。</p>

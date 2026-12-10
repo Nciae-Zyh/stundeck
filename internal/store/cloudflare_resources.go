@@ -59,7 +59,7 @@ func (s *Store) DeleteCloudflareResource(ctx context.Context, connectionID, owne
 }
 
 func (s *Store) ensureCloudflareColumns(ctx context.Context) error {
-	for _, column := range []string{"private_network", "runtime_url"} {
+	for _, column := range []string{"private_network", "runtime_url", "tunnel_id", "tunnel_config", "tunnel_transport"} {
 		var count int
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('services') WHERE name=?`, column).Scan(&count); err != nil {
 			return err
@@ -68,6 +68,15 @@ func (s *Store) ensureCloudflareColumns(ctx context.Context) error {
 			if _, err := s.db.ExecContext(ctx, `ALTER TABLE services ADD COLUMN `+column+` TEXT NOT NULL DEFAULT ''`); err != nil {
 				return err
 			}
+		}
+	}
+	var versionColumn int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('services') WHERE name='tunnel_config_version'`).Scan(&versionColumn); err != nil {
+		return err
+	}
+	if versionColumn == 0 {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE services ADD COLUMN tunnel_config_version INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
 		}
 	}
 	// A separate migration marker allows upgrades from all existing installations.

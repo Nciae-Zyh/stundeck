@@ -51,7 +51,8 @@ async function inspectConnection() {
   if (!cloudflareMode.value || !form.value.cloudflareConnectionId) { inspecting.value = false; return }
   inspecting.value = true
   try {
-    const result = await api<InspectionResponse>(`/api/v1/cloudflare/connections/${form.value.cloudflareConnectionId}/inspect`)
+    const hostname = form.value.entryHostname.trim()
+    const result = await api<InspectionResponse>(`/api/v1/cloudflare/connections/${form.value.cloudflareConnectionId}/inspect${hostname ? `?hostname=${encodeURIComponent(hostname)}` : ''}`)
     if (generation !== inspectionGeneration) return
     inspection.value = result.inspection
     tunnelAvailable.value = result.tunnelAvailable
@@ -130,7 +131,7 @@ async function submit() {
       <template v-if="cloudflareMode">
         <div v-if="connections.length === 0" class="span-2 inline-prerequisite"><div><strong>先配置 Cloudflare 连接</strong><p>验证 Token 后可以查看可用功能与域名。</p></div><RouterLink class="button small secondary" to="/cloudflare#token-setup">去配置</RouterLink></div>
         <label>Cloudflare 连接<select v-model="form.cloudflareConnectionId" required :disabled="connections.length === 0"><option value="" disabled>选择连接</option><option v-for="connection in connections" :key="connection.id" :value="connection.id">{{ connection.name }} · {{ connection.zoneName }}</option></select></label>
-        <label v-if="form.publishMode !== 'warp'">入口域名<input v-model.trim="form.entryHostname" required :placeholder="`nas.${selectedConnection?.zoneName ?? 'example.com'}`" /><small>必须属于 {{ selectedConnection?.zoneName ?? '所选 Zone' }}；已有非本服务管理的 DNS 不会被接管</small></label>
+        <label v-if="form.publishMode !== 'warp'">入口域名<input v-model.trim="form.entryHostname" required :placeholder="`nas.${selectedConnection?.zoneName ?? 'example.com'}`" @change="inspectConnection" /><small>同一连接可用于 Token 已授权的多个主域名及其子域名，系统自动匹配 Zone；已有 DNS 不会被自动接管。</small></label>
         <div class="span-2 form-hint"><p v-if="inspecting">正在检查权限与运行环境…</p><p v-else-if="inspectionError" class="error-text">{{ inspectionError }}</p><p v-else-if="blockedReason" class="error-text">{{ blockedReason }}</p><p v-else>已读取连接。{{ Object.values(inspection?.capabilities ?? {}).some(c => c.state === 'unverified') ? capabilityStates.unverified + '的功能会在提交时由 Cloudflare 校验。' : '' }}</p><button class="text-button" type="button" :disabled="inspecting" @click="inspectConnection">重新检测权限</button></div>
         <template v-if="form.publishMode === 'warp'">
           <label>私网 CIDR（可选）<input v-model.trim="form.privateNetwork" placeholder="留空仅路由目标 IP，例如 192.168.1.20/32" /><small>目标需填私网 IP。CIDR 必须包含该 IP；使用默认虚拟网络，已有重叠路由会被拒绝。</small></label>
