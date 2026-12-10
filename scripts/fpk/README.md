@@ -34,7 +34,7 @@ scripts/fpk/
 
 ## 前置条件
 
-1. 从[飞牛开发者平台](https://developer.fnnas.com/docs/cli/fnpack)下载 `fnpack 1.2.3`，放进 `PATH`、项目根目录，或通过 `FNPACK_BIN` 指定。
+1. 从[飞牛开发者平台](https://developer.fnnas.com/docs/cli/fnpack)下载支持签名的 `fnpack 1.3.4` 或更新版本，通过 `FNPACK_BIN` 指定。按[官方应用签名说明](https://developer.fnnas.com/docs/quick-started/app-signing)生成私钥和 CSR，在开发者中心用 CSR 签发证书；私钥始终保存在仓库外。
 2. 先把多架构镜像发布到 GHCR。标签构建推荐使用不可变的 `vX.Y.Z`，不要让正式 FPK 依赖 `latest`。
 3. 目标 fnOS 设备能访问 GHCR，并且未同时运行名为 `stundeck-fpk` 的容器。
 
@@ -43,16 +43,18 @@ scripts/fpk/
 发布版本时先创建并推送标签，仓库的 Container workflow 会发布同名的 amd64/arm64 镜像，并生成 FPK artifact：
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag -a v0.2.0 -m 'StunDeck v0.2.0'
+git push origin v0.2.0
 ```
 
 本地手动打包：
 
 ```bash
-FNPACK_BIN=/absolute/path/to/fnpack-1.2.3-darwin-arm64 \
-FPK_VERSION=0.1.0 \
-FPK_IMAGE_TAG=v0.1.0 \
+FNPACK_BIN=/absolute/path/to/fnpack-1.3.4-darwin-arm64 \
+FPK_SIGNING_KEY=/private/path/developer.key \
+FPK_SIGNING_CERT=/private/path/developer.crt \
+FPK_VERSION=0.2.0 \
+FPK_IMAGE_TAG=v0.2.0 \
 make fpk
 ```
 
@@ -66,8 +68,13 @@ make fpk
 | `FPK_IMAGE_TAG` | `v<FPK_VERSION>` | 必须与已发布镜像标签完全一致 |
 | `FPK_OUT_DIR` | `dist-fpk` | 输出目录 |
 | `FPK_SKIP_IMAGE_CHECK` | `0` | 仅离线检查时设为 `1`；正式包不建议跳过 |
+| `FPK_SIGNING_KEY` / `FPK_SIGNING_CERT` | fnpack 已导入的证书 | 显式签名文件路径，必须成对提供，不能放入仓库 |
 
 产物为 `dist-fpk/stundeck-fpk-<version>.fpk`。打包脚本会在 Docker Buildx 可用时先验证远端镜像，避免安装时才发现标签不存在。
+
+Container workflow 仅在版本标签构建时读取 GitHub Actions 加密 Secrets `FNOS_SIGNING_KEY` 和 `FNOS_SIGNING_CERT`，在 runner 临时目录以 `0600` 权限落盘，签名后清理。PR 检查不需要也不会读取签名私钥。维护者应限制仓库写权限及发布标签权限；证书到期前须在飞牛续签并更新 Secret。
+
+正式包必须包含 fnpack 生成的 `META-INF/signature.json`、`checksums.json` 和 `developer.crt`。禁止发布 `--nosign` 包，签名后不能修改包内容。上传飞牛开发者中心后还需通过审核并发布，上传成功不等于已上架。
 
 ## 安装与首次配置
 

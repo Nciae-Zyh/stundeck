@@ -109,6 +109,14 @@ CREATE TABLE IF NOT EXISTS services (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS service_mapping_keys (
+  service_id TEXT PRIMARY KEY REFERENCES services(id) ON DELETE CASCADE,
+  token_hash BLOB NOT NULL,
+  scope TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS events (
   id TEXT PRIMARY KEY,
   service_id TEXT NOT NULL DEFAULT '',

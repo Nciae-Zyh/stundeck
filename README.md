@@ -126,6 +126,7 @@ StunDeck 为每个 Redirect Rule 写入稳定的 `ref`，只通过 Cloudflare �
 - [飞牛 fnOS FPK 打包](scripts/fpk/README.md)
 - [Cloudflare 配置](docs/cloudflare.md)
 - [Webhook 协议](docs/webhooks.md)
+- [授权映射查询 API](docs/mapping-api.md)
 - [架构说明](docs/architecture.md)
 - [安全策略](SECURITY.md)
 
