@@ -42,6 +42,10 @@ export interface Zone {
 }
 
 export interface Service {
+  tunnelId?: string
+  tunnelConfig?: { ingress: { hostname?: string; path?: string; service: string }[]; [key: string]: unknown }
+  tunnelConfigVersion?: number
+  tunnelTransport?: string
 	privateNetwork?: string
 	runtimeUrl?: string
   id: string

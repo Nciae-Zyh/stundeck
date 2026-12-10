@@ -128,3 +128,12 @@ Spectrum 同步公网映射时保留已有 TLS、防火墙、Proxy Protocol 和�
 ## 开发验证
 
 相关回归覆盖：分页、只读与未知权限、资源范围、网络失败、DNS 所有权、Tunnel 部分失败后重试、Access 策略与回读、外部应用冲突、代理端口、Spectrum 所有权、旧库迁移、Quick URL 生命周期、私网 CIDR 边界 / 重叠、Workers 部分失败重试 / 固定源站 / 流式代理 / 路由所有权、connector token 隔离、进程启停、接口鉴权以及前端表单联动。Mock API 与本地界面验证不代表真实 Cloudflare 账户、套餐和外网链路已联调通过。
+# 复用连接与接管现有 Tunnel
+
+一个 Cloudflare 连接可以发布 Token 已授权的多个主域名及其子域名。创建连接时选择的 Zone 是默认账户和权限预览入口；服务发布时会按入口域名匹配可访问的 Zone。跨主域名仍需该 Token 对目标 Zone 具备 Zone Read 和相应发布权限，无需为每个子域名重复保存 Token。
+
+在 Cloudflare 页面选择“接管现有 Tunnel”，读取连接所属账户的隧道并导入。仅支持 Cloudflare 远程管理的隧道，导入后默认停止，需要在映射服务中启动。原 Tunnel ID、DNS、Access、多条 ingress、路径匹配、TLS 和 Host 回源设置均保留。导入及 connector 重启只读取云端配置，不会写入单域名模板。
+
+映射服务中的“管理隧道路由”支持编辑域名、路径、回源地址，以及完整 JSON 配置。保存前核对云端配置版本，发现外部变更时要求重新读取；保存后回读云端配置。Cloudflare 配置 API 不提供此处可用的原子条件更新，请避免同时从多个管理端编辑同一隧道。
+
+迁移时先启动新 connector 并验证实际访问，再停止原 connector。仅停止或删除 StunDeck 的接管服务不会删除已有云端 Tunnel；“解除接管记录”仅移除本地管理记录。原有 HTTP/2 连接可在导入时保留相同传输协议。

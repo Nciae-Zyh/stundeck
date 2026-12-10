@@ -109,16 +109,12 @@ func ValidateAccessRequest(input AccessRequest) (AccessRequest, error) {
 	return input, nil
 }
 
-func (p *Publisher) Inspect(ctx context.Context, connectionID string) (Inspection, error) {
-	connection, err := p.Store.CloudflareConnection(ctx, connectionID)
+func (p *Publisher) Inspect(ctx context.Context, connectionID string, hostname ...string) (Inspection, error) {
+	c, _, zone, err := p.ClientFor(ctx, connectionID, hostname...)
 	if err != nil {
 		return Inspection{}, err
 	}
-	token, err := p.Cipher.Decrypt(connection.TokenCiphertext)
-	if err != nil {
-		return Inspection{}, errors.New("无法解密 Cloudflare Token")
-	}
-	report, err := p.NewClient(token).Inspect(ctx, connection.ZoneID)
+	report, err := c.Inspect(ctx, zone.ID)
 	if err != nil {
 		return report, err
 	}
@@ -186,7 +182,7 @@ func (p *Publisher) SaveAccess(ctx context.Context, connectionID string, input A
 	if err != nil {
 		return AccessApplication{}, err
 	}
-	report, err := p.Inspect(ctx, connectionID)
+	report, err := p.Inspect(ctx, connectionID, input.Hostname)
 	if err != nil {
 		return AccessApplication{}, err
 	}
@@ -206,7 +202,7 @@ func (p *Publisher) SaveAccess(ctx context.Context, connectionID string, input A
 	if !eligible {
 		return AccessApplication{}, errors.New("此域名不具备 Access 配置条件：需要有效的代理 DNS / Tunnel，且不能覆盖其他应用")
 	}
-	c, _, zone, err := p.ClientFor(ctx, connectionID)
+	c, _, zone, err := p.ClientFor(ctx, connectionID, input.Hostname)
 	if err != nil {
 		return AccessApplication{}, err
 	}
@@ -347,7 +343,7 @@ func ownedAccess(app AccessApplication, hostname string) bool {
 func (p *Publisher) DeleteAccess(ctx context.Context, connectionID, hostname string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	c, _, zone, err := p.ClientFor(ctx, connectionID)
+	c, _, zone, err := p.ClientFor(ctx, connectionID, hostname)
 	if err != nil {
 		return err
 	}

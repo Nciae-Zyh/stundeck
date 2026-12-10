@@ -26,7 +26,7 @@ func NewPublisher(database *store.Store, cipher *security.Cipher) *Publisher {
 	return &Publisher{Store: database, Cipher: cipher, NewClient: New}
 }
 
-func (p *Publisher) ClientFor(ctx context.Context, connectionID string) (*Client, store.CloudflareConnection, Zone, error) {
+func (p *Publisher) ClientFor(ctx context.Context, connectionID string, hostname ...string) (*Client, store.CloudflareConnection, Zone, error) {
 	connection, err := p.Store.CloudflareConnection(ctx, connectionID)
 	if err != nil {
 		return nil, connection, Zone{}, errors.New("Cloudflare 连接不存在")
@@ -36,6 +36,23 @@ func (p *Publisher) ClientFor(ctx context.Context, connectionID string) (*Client
 		return nil, connection, Zone{}, errors.New("无法解密 Cloudflare Token")
 	}
 	c := p.NewClient(token)
+	if len(hostname) > 0 && hostname[0] != "" && !HostInZone(hostname[0], connection.ZoneName) {
+		zones, err := c.Zones(ctx)
+		if err != nil {
+			return c, connection, Zone{}, err
+		}
+		var matched Zone
+		for _, candidate := range zones {
+			if HostInZone(hostname[0], candidate.Name) && len(candidate.Name) > len(matched.Name) {
+				matched = candidate
+			}
+		}
+		if matched.ID == "" {
+			return c, connection, Zone{}, errors.New("此连接的 Token 未授权入口域名所属 Zone，请在 Cloudflare 为该域名授权")
+		}
+		zone, err := c.Zone(ctx, matched.ID)
+		return c, connection, zone, err
+	}
 	zone, err := c.Zone(ctx, connection.ZoneID)
 	if err == nil && !strings.EqualFold(zone.Name, connection.ZoneName) {
 		err = errors.New("Cloudflare Zone 与保存的连接不匹配")
@@ -50,9 +67,12 @@ func (p *Publisher) Sync(ctx context.Context, service store.Service) (SyncResult
 }
 
 func (p *Publisher) sync(ctx context.Context, service store.Service) (SyncResult, error) {
-	c, connection, zone, err := p.ClientFor(ctx, service.CloudflareConnectionID)
+	c, connection, zone, err := p.ClientFor(ctx, service.CloudflareConnectionID, service.EntryHostname)
 	if err != nil {
 		return SyncResult{}, err
+	}
+	if service.TunnelID != "" {
+		return p.syncImportedTunnel(ctx, c, connection, zone, service)
 	}
 	if service.PublishMode == "warp" {
 		return p.syncTunnel(ctx, c, connection, zone, service)
@@ -200,7 +220,7 @@ func (p *Publisher) TunnelToken(ctx context.Context, service store.Service) (str
 	if err != nil {
 		return "", err
 	}
-	c, _, zone, err := p.ClientFor(ctx, service.CloudflareConnectionID)
+	c, _, zone, err := p.ClientFor(ctx, service.CloudflareConnectionID, service.EntryHostname)
 	if err != nil {
 		return "", err
 	}
@@ -310,9 +330,14 @@ func (p *Publisher) syncSpectrum(ctx context.Context, c *Client, connection stor
 func (p *Publisher) Cleanup(ctx context.Context, service store.Service) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	c, connection, zone, err := p.ClientFor(ctx, service.CloudflareConnectionID)
+	c, connection, zone, err := p.ClientFor(ctx, service.CloudflareConnectionID, service.EntryHostname)
 	if err != nil {
 		return err
+	}
+	// Imported tunnels and their DNS/routes belong to the existing deployment.
+	// Detaching only removes our local ownership record, never remote resources.
+	if service.TunnelID != "" {
+		return p.Store.DeleteCloudflareResource(ctx, connection.ID, service.ID, "imported_tunnel")
 	}
 	resources, err := p.Store.CloudflareResources(ctx, connection.ID)
 	if err != nil {
