@@ -13,4 +13,4 @@ desktop_applaunchname = stundeck-fpk.Application
 ctl_stop              = true
 checkport              = false
 disable_authorization_path = true
-changelog             = 映射服务直接展示 Tunnel 的每条域名、路径、回源 IP / 主机名和端口；支持逐条编辑，保留其他路由及回源配置，并优化手机和平板查看。
+changelog             = 映射查询 Key 新增永久有效选项，支持随时撤销或轮换；保留现有 Key 的到期时间和服务授权范围。
