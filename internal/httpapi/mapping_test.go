@@ -53,7 +53,12 @@ func mappingRequest(s *Server, method, path, token string, session, csrf bool, b
 
 func issueMappingKey(t *testing.T, s *Server) string {
 	t.Helper()
-	w := mappingRequest(s, "POST", "/api/v1/services/one/mapping-key", "", true, true, `{"expiresInSeconds":3600}`)
+	return issueMappingKeyWithLifetime(t, s, `{"expiresInSeconds":3600}`)
+}
+
+func issueMappingKeyWithLifetime(t *testing.T, s *Server, body string) string {
+	t.Helper()
+	w := mappingRequest(s, "POST", "/api/v1/services/one/mapping-key", "", true, true, body)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("issue: %d %s", w.Code, w.Body.String())
 	}
@@ -70,8 +75,18 @@ func issueMappingKey(t *testing.T, s *Server) string {
 }
 
 func TestMappingKeyAuthorizationLifecycle(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"expiring", `{"expiresInSeconds":3600}`},
+		{"permanent", `{"neverExpires":true}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) { testMappingKeyAuthorizationLifecycle(t, tc.body) })
+	}
+}
+
+func testMappingKeyAuthorizationLifecycle(t *testing.T, body string) {
+	t.Helper()
 	s, svc := mappingTestServer(t)
-	key := issueMappingKey(t, s)
+	key := issueMappingKeyWithLifetime(t, s, body)
 	for _, tc := range []struct {
 		name, method, path, token string
 		session, csrf             bool
@@ -108,7 +123,7 @@ func TestMappingKeyAuthorizationLifecycle(t *testing.T) {
 	if strings.Contains(w.Body.String(), key) || strings.Contains(w.Body.String(), "TokenHash") || strings.Contains(w.Body.String(), "scope") {
 		t.Fatal("metadata leaked credential")
 	}
-	newKey := issueMappingKey(t, s)
+	newKey := issueMappingKeyWithLifetime(t, s, body)
 	if mappingRequest(s, "GET", "/api/v1/services/one/mapping", key, false, false, "").Code != 401 {
 		t.Fatal("rotated key still valid")
 	}
@@ -122,14 +137,15 @@ func TestMappingKeyAuthorizationLifecycle(t *testing.T) {
 	if mappingRequest(s, "GET", "/api/v1/services/one/mapping", newKey, false, false, "").Code != 401 {
 		t.Fatal("key followed a different target")
 	}
-	newKey = issueMappingKey(t, s)
+	newKey = issueMappingKeyWithLifetime(t, s, body)
 	if mappingRequest(s, "DELETE", "/api/v1/services/one/mapping-key", "", true, true, "").Code != 204 {
 		t.Fatal("revoke failed")
 	}
 	if mappingRequest(s, "GET", "/api/v1/services/one/mapping", newKey, false, false, "").Code != 401 {
 		t.Fatal("revoked key still valid")
 	}
-	if _, err := s.store.RotateMappingKey(context.Background(), svc.ID, newKey, mappingScope(svc), time.Now().Add(-time.Second)); err != nil {
+	expired := time.Now().Add(-time.Second)
+	if _, err := s.store.RotateMappingKey(context.Background(), svc.ID, newKey, mappingScope(svc), &expired); err != nil {
 		t.Fatal(err)
 	}
 	if mappingRequest(s, "GET", "/api/v1/services/one/mapping", newKey, false, false, "").Code != 401 {
@@ -139,7 +155,7 @@ func TestMappingKeyAuthorizationLifecycle(t *testing.T) {
 
 func TestMappingKeyLifetimeAndAccessPolicy(t *testing.T) {
 	s, _ := mappingTestServer(t)
-	for _, body := range []string{`{"expiresInSeconds":0}`, `{"expiresInSeconds":59}`, `{"expiresInSeconds":7776001}`, `{"expiresInSeconds":1e20}`} {
+	for _, body := range []string{`{"expiresInSeconds":0}`, `{"expiresInSeconds":59}`, `{"expiresInSeconds":7776001}`, `{"expiresInSeconds":1e20}`, `{"neverExpires":true,"expiresInSeconds":3600}`, `{"neverExpires":true,"expiresInSeconds":0}`, `{"neverExpires":"true"}`} {
 		if w := mappingRequest(s, "POST", "/api/v1/services/one/mapping-key", "", true, true, body); w.Code != 400 {
 			t.Fatalf("lifetime accepted: %s", body)
 		}
@@ -169,6 +185,42 @@ func TestMappingKeyLifetimeAndAccessPolicy(t *testing.T) {
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != 403 {
 		t.Fatal("key bypassed network policy")
+	}
+}
+
+func TestMappingKeyLifetimeMetadata(t *testing.T) {
+	s, _ := mappingTestServer(t)
+	for _, tc := range []struct {
+		name, body string
+		lifetime   time.Duration
+	}{
+		{"default", `{}`, 7 * 24 * time.Hour},
+		{"minimum", `{"expiresInSeconds":60}`, time.Minute},
+		{"maximum", `{"expiresInSeconds":7776000}`, 90 * 24 * time.Hour},
+		{"permanent", `{"neverExpires":true}`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := time.Now()
+			token := issueMappingKeyWithLifetime(t, s, tc.body)
+			w := mappingRequest(s, "GET", "/api/v1/services/one/mapping-key", "", true, false, "")
+			var result struct {
+				Key    store.MappingKey `json:"key"`
+				Active bool             `json:"active"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || w.Code != 200 || !result.Active {
+				t.Fatalf("invalid metadata: %d %s, %v", w.Code, w.Body.String(), err)
+			}
+			if strings.Contains(w.Body.String(), token) {
+				t.Fatal("metadata exposed query key")
+			}
+			if tc.lifetime == 0 {
+				if result.Key.ExpiresAt != nil || !strings.Contains(w.Body.String(), `"expiresAt":null`) {
+					t.Fatalf("permanent expiry not explicit: %s", w.Body.String())
+				}
+			} else if result.Key.ExpiresAt == nil || result.Key.ExpiresAt.Before(before.Add(tc.lifetime)) || result.Key.ExpiresAt.After(time.Now().Add(tc.lifetime)) {
+				t.Fatalf("incorrect finite expiry: %s", w.Body.String())
+			}
+		})
 	}
 }
 

@@ -134,24 +134,34 @@ func (s *Server) rotateMappingKey(w http.ResponseWriter, r *http.Request) {
 	}
 	var input struct {
 		ExpiresInSeconds *int64 `json:"expiresInSeconds"`
+		NeverExpires     bool   `json:"neverExpires"`
 	}
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	seconds := int64(7 * 24 * 60 * 60)
-	if input.ExpiresInSeconds != nil {
-		seconds = *input.ExpiresInSeconds
-	}
-	if seconds < 60 || seconds > 90*24*60*60 {
-		writeError(w, http.StatusBadRequest, "invalid_key_lifetime", "Query key lifetime must be between 60 seconds and 90 days")
+	if input.NeverExpires && input.ExpiresInSeconds != nil {
+		writeError(w, http.StatusBadRequest, "invalid_key_lifetime", "Choose either neverExpires or expiresInSeconds")
 		return
+	}
+	var expiresAt *time.Time
+	if !input.NeverExpires {
+		seconds := int64(7 * 24 * 60 * 60)
+		if input.ExpiresInSeconds != nil {
+			seconds = *input.ExpiresInSeconds
+		}
+		if seconds < 60 || seconds > 90*24*60*60 {
+			writeError(w, http.StatusBadRequest, "invalid_key_lifetime", "Query key lifetime must be between 60 seconds and 90 days, or use neverExpires")
+			return
+		}
+		expires := time.Now().Add(time.Duration(seconds) * time.Second)
+		expiresAt = &expires
 	}
 	token, err := security.RandomToken(32)
 	if err != nil {
 		writeError(w, 500, "random_failed", "Unable to create query key")
 		return
 	}
-	key, err := s.store.RotateMappingKey(r.Context(), service.ID, token, mappingScope(service), time.Now().Add(time.Duration(seconds)*time.Second))
+	key, err := s.store.RotateMappingKey(r.Context(), service.ID, token, mappingScope(service), expiresAt)
 	if err != nil {
 		mapStoreError(w, err)
 		return
